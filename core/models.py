@@ -300,6 +300,8 @@ class TermoStatus(models.Model):
     status = models.CharField(max_length=1, choices=STATUS_TERMO, default='A')
     # ult_processo contém o ponteiro do último registro processado no datalake correspondente
     ult_processo = models.BigIntegerField('Processo Externo', null=True, blank=True)
+    # data do último registro importado. utilizado pelo youtube por enquanto
+    ult_data = models.DateTimeField('Última Data', null=True, blank=True)
 
     class Meta:
         verbose_name = 'Status da Busca'

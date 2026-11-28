@@ -9,6 +9,7 @@ DEBUG_TOOLBAR = True
 
 ALLOWED_HOSTS = []
 SITE_NAME = 'Capitu'
+
 SITE_HOST = 'http://127.0.0.1:8000/'
 
 INSTALLED_APPS = [

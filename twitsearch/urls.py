@@ -7,6 +7,10 @@ from django.urls import path
 
 from core.views import admin_login
 
+admin.site.site_header = 'Capitu'
+admin.site.index_title = 'Capitu'
+admin.site.site_title = 'Capitu'
+
 urlpatterns = [
     # antes de admin.site.urls: o login do admin passa a ser a tela própria (/login/)
     path('admin/login/', admin_login, name='admin_login'),
