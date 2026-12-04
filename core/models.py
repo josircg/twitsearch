@@ -60,6 +60,9 @@ TIPO_PROCESSAMENTO = (
 )
 
 
+REDE_YOUTUBE = 3  # Rede.id do YouTube (/api/redes/)
+
+
 class Rede(models.Model):
     nome = models.CharField(max_length=100)
     ativa = models.BooleanField(default=True)
@@ -302,6 +305,11 @@ class TermoStatus(models.Model):
     ult_processo = models.BigIntegerField('Processo Externo', null=True, blank=True)
     # data do último registro importado. utilizado pelo youtube por enquanto
     ult_data = models.DateTimeField('Última Data', null=True, blank=True)
+    # youtube, status 'I' (a última busca estourou o limite de registros; Decisão 10 da spec youtube-coleta):
+    # inicio_pendente é onde começa o trecho que ficou faltando (ult_data vai recuando até ele) e topo é o
+    # fim da busca que estourou, para onde ult_data pula quando o trecho pendente termina. Limpos ao terminar.
+    inicio_pendente = models.DateTimeField('Início pendente', null=True, blank=True)
+    topo = models.DateTimeField('Topo da coleta', null=True, blank=True)
 
     class Meta:
         verbose_name = 'Status da Busca'
