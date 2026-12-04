@@ -113,7 +113,9 @@ class ProjetoAdmin(PowerModelAdmin):
 
     def get_form(self, request, obj=None, **kwargs):
         form = super(ProjetoAdmin, self).get_form(request, obj, **kwargs)
-        form.base_fields['objetivo'].widget.attrs['style'] = 'height: 4em; width: 60em;'
+        # no formulário só de leitura (usuário fora do grupo do projeto) o campo não está no form
+        if form.base_fields.get('objetivo'):
+            form.base_fields['objetivo'].widget.attrs['style'] = 'height: 4em; width: 60em;'
         if form.base_fields.get('stopwords'):
             form.base_fields['stopwords'].widget.attrs['style'] = 'height: 3em; width: 60em;'
         return form
@@ -237,6 +239,14 @@ class ProjetoAdmin(PowerModelAdmin):
                     label='Adicionar termo'
                 )
             )
+
+            # resultado do projeto no Gestão, pelo mesmo link da coluna "Resultado" (hash, sem login)
+            url_gestao = object.url_resultado
+            if url_gestao:
+                buttons.append(
+                    PowerButton(url=url_gestao, label='Gestão',
+                                attrs={'class': 'historylink', 'target': '_blank', 'rel': 'noopener'})
+                )
 
         return buttons
 
