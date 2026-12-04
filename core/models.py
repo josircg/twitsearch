@@ -60,6 +60,9 @@ TIPO_PROCESSAMENTO = (
 )
 
 
+REDE_YOUTUBE = 3  # Rede.id do YouTube (/api/redes/)
+
+
 class Rede(models.Model):
     nome = models.CharField(max_length=100)
     ativa = models.BooleanField(default=True)

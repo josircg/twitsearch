@@ -9,7 +9,7 @@ from telegram.views import canal_mensagens, importacao_canais, adicionar_lista, 
     editar_projeto
 
 from core.api import (redes, termos, projetos, termos_by_id, processo, canais_telegram,
-                      processo_rede_get, processo_rede_set)
+                      processo_rede_get, processo_rede_set, youtube_proc)
 
 urlpatterns = [
     re_path(r'^$', index, name='index'),
@@ -63,4 +63,5 @@ urlpatterns = [
     path('api/termos/<int:termo_id>/detail', termos_by_id, name='termos'),
     path('api/get_processo/<int:termo_id>/<int:rede_id>', processo_rede_get, name='projeto'),
     path('api/update_processo/<int:termo_id>/<int:rede_id>/<str:processo>', processo_rede_set, name='projeto'),
+    path('api/youtube_proc/<int:termo_id>', youtube_proc, name='youtube_proc'),
 ]

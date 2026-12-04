@@ -12,3 +12,6 @@ SENHA_USUARIO = secrets.token_urlsafe(16)            # senha de usuários criado
 CHAVE_HASH = secrets.token_hex(16)                   # PROJETO_HASH_KEY nos testes
 CHAVE_HASH_ALTERNATIVA = secrets.token_hex(16)       # uma segunda chave, para comparar hashes
 TOKEN_GIT = secrets.token_urlsafe(20)                # git_token enviado em formulários de teste
+
+# chave do header 'auth' das APIs (AUTH_KEYS)
+CHAVE_API = secrets.token_hex(16)
