@@ -41,6 +41,10 @@ As tarefas 3, 5 e 7 acima foram feitas com o desenho anterior (janela, data que 
 - [x] C4. Testes da correção (design, Testes > Capitu)
   - Feito (04/12): migração `0061_termostatus_inicio_pendente_topo`; `fim_busca_youtube` compartilhado entre o GET e o 1º estouro. `core/tests_youtube_api.py` com 78 testes OK; a suíte `core telegram utils` roda 301 testes, e o único erro é o antigo do prefixo.
 
+## 1.3 Admin do `TermoStatus` (req. 1.3)
+- [x] A1. Mover o admin de `telegram/admin.py` para `core/admin.py`, sem o filtro fixo do Telegram; filtro por rede e status; colunas `rede`, `ult_data`, `inicio_pendente`, `topo` e `ult_processo`; busca por termo e projeto
+  - Feito (05/12): `core/tests_admin_termostatus.py` com 5 testes OK. A suíte `core telegram utils` roda 306 testes, e o único erro é o antigo do prefixo.
+
 ## 2. Produção
 - [ ] 8. Deploy em produção (com `migrate`)
 - [ ] 9. Ajustar no admin o `dtinicio` dos termos do YouTube até onde se quer o histórico (Decisão 7)

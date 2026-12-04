@@ -5,7 +5,6 @@ from django.forms.models import BaseInlineFormSet
 from django.urls import reverse
 from django.utils.html import format_html
 
-from core.models import TermoStatus
 from .models import Canal, Lista, APIKeys, Categoria
 from poweradmin.admin import PowerModelAdmin, PowerButton, PowerTabularInline, PowerInlineModelAdmin
 
@@ -112,22 +111,3 @@ class APIKeysAdmin(PowerModelAdmin):
     def save_model(self, request, obj, form, change):
         obj.user = request.user
         super(APIKeysAdmin, self).save_model(request, obj, form, change)
-
-
-@admin.register(TermoStatus)
-class TermoStatusAdmin(PowerModelAdmin):
-    list_display = ('projeto', 'termo', 'status', 'ult_processo')
-    list_filter = ('status',)
-    readonly_fields = ('projeto', 'termo', 'status', 'ult_processo')
-
-    def get_queryset(self, request):
-        """Filtra a listagem para exibir apenas os registros do usuário logado."""
-        qs = super().get_queryset(request)
-
-        # Superusuários (admins) continuam vendo todos os registros
-        return qs.filter(rede_id=4)
-
-    def projeto(self, obj):
-        return obj.termo.projeto
-    projeto.short_description = 'Projeto'
-    projeto.admin_order_field = 'termo__projeto__nome'
