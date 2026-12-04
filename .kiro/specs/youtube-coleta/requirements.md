@@ -79,7 +79,7 @@ No mesmo exemplo, com a correção:
 Critérios de aceite:
 1. Uma migração em `core/migrations` SHALL criar a coluna `ult_data` (`DateTimeField`, `null=True`, `blank=True`) em `core_termostatus`.
 2. Uma segunda migração SHALL criar `inicio_pendente` e `topo` (`DateTimeField`, `null=True`, `blank=True`) em `core_termostatus` (Decisão 10).
-3. `TermoStatus` não tem admin hoje. Criar um fica fora desta entrega; o andamento é conferido pelo `Processamento` (req. 3.8), que já tem admin.
+3. O admin do `TermoStatus` (`/admin/core/termostatus/`) SHALL listar as duas redes, com filtro por rede e status, e mostrar `rede`, `ult_data`, `inicio_pendente`, `topo` e `ult_processo`, só para leitura. Antes ele ficava em `telegram/admin.py` e filtrava fixo `rede_id=4`, então os registros do YouTube não apareciam (corrigido em 05/12/2026; o admin passou para `core/admin.py`).
 
 ### 2. Faixa de busca no `GET /api/termos/3`
 **User story:** Como Mage, quero receber de cada termo do YouTube a faixa de datas que falta coletar.
@@ -171,7 +171,6 @@ Critérios de aceite:
 - Voltar a gravar o bruto no datalake (Pendência 8).
 - Comentários dos vídeos e coleta por canal (`youtube_channels`).
 - Link "Resultado" do painel para projetos do YouTube (continua só Telegram).
-- Criar um admin para `TermoStatus`. Um termo concluído volta sozinho quando a `dtfinal` é aumentada (req. 2.4).
 
 ## Pendências
 1. **Cota da API.** A documentação atual do `search.list` fala em "1 unit in the Search Queries quota bucket" e em "100 calls per day". O `APIKeyRotator` soma `per_page` (50) por busca. Antes de ligar o trigger, é preciso conferir no Google Cloud a cota real de cada chave e ajustar `_increment`/`limit` em `utils/youtube.py`. Com 100 buscas por dia, cada chave cobre uns 10 termos com o limite de 500 (10 páginas cada).

@@ -480,6 +480,25 @@ class ProcessamentoAdmin(PowerModelAdmin):
         return buttons
 
 
+@admin.register(TermoStatus)
+class TermoStatusAdmin(PowerModelAdmin):
+    """Andamento da coleta de cada termo por rede (Telegram e YouTube).
+
+    Telegram: ult_processo (último registro do datalake). YouTube: ult_data e, quando a busca
+    estoura o limite (status 'I'), inicio_pendente e topo (issue #49).
+    """
+    list_display = ('projeto', 'termo', 'rede', 'status', 'ult_data', 'inicio_pendente', 'topo', 'ult_processo')
+    list_filter = ('rede', 'status')
+    search_fields = ('termo__descritivo', 'termo__busca', 'termo__projeto__nome')
+    readonly_fields = ('projeto', 'termo', 'rede', 'status', 'ult_data', 'inicio_pendente', 'topo', 'ult_processo')
+    list_select_related = ('termo__projeto', 'rede')
+
+    def projeto(self, obj):
+        return obj.termo.projeto
+    projeto.short_description = 'Projeto'
+    projeto.admin_order_field = 'termo__projeto__nome'
+
+
 @admin.register(Agendamento)
 class AgendamentoAdmin(PowerModelAdmin):
     list_filter = ('tipo', 'status')
