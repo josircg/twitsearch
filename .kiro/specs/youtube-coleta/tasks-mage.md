@@ -51,6 +51,16 @@ As tarefas 3, 5, 6, 7 e 9 acima foram feitas com a janela de 7 dias. Esta revis�
 - [ ] R5. Tirar o trigger "Teste local - projeto 91" do `triggers.yaml` antes do commit, e trocar a variável `janela_dias` do trigger "A cada 4 horas" (deixa de existir)
   - `janela_dias` removido dos dois triggers (03/12). O trigger de teste continua no arquivo até o fim dos testes locais.
 
+## 1.2 Correção de 04/12 — `topo` (Decisão 10)
+- [x] C1. `registrar_youtube_proc(..., busca_fim=None, ...)` manda `busca_fim` no payload; o bloco passa `rfc3339(before)` (req. 8.2)
+- [x] C2. Verificação com mocks e teste local com `max_por_termo=100` no Deworming, até o termo chegar a `'C'` sem recoletar (design, "Mage", passo 4)
+  - Feito (04/12). Mocks: utils OK e bloco com 73 checagens OK.
+  - Ponta a ponta, Deworming de 01/06 a 01/07/2025, partindo de `ult_data` = 01/06, com `max_por_termo=100`:
+    - execução 1: faixa 01/06 → 01/07, 100 vídeos, quebra em 16/06; ficou `'I'`, com `inicio_pendente` = 01/06 e `topo` = 01/07;
+    - execução 2: faixa 01/06 → 16/06 (antes da correção, ia de 01/01), 100 vídeos, quebra em 02/06; o `ult_data` recuou e os campos ficaram;
+    - execução 3: faixa 01/06 → 02/06, 29 vídeos, sem limite; `ult_data` = `topo` = 01/07, campos limpos, `'C'`, e o termo saiu da lista.
+  - Nenhuma busca fora de junho, ou seja, nada de histórico recoletado.
+
 ## 2. Primeira execução em produção
 - [ ] 10. Rodar `youtube_to_vtrack` com `termo_ids` de 1 ou 2 termos (ex.: projeto 91: `92060,92076,92089`) e acompanhar a cota no índice `youtube_account_limits`
 - [ ] 11. Aumentar aos poucos com `max_termos`; só então criar o trigger do `youtube_to_vtrack` (hoje ele não tem `triggers.yaml`)

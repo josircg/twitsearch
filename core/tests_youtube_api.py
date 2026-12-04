@@ -94,6 +94,34 @@ class TermosYoutubeTests(BaseYoutubeApi):
         self.assertEqual(item['busca_fim'], iso(ult_data))
         self.assertEqual(item['status'], 'I')
 
+    def test_termostatus_interrompido_com_inicio_pendente_busca_dele_ate_ult_data(self):
+        inicio = AGORA - timedelta(days=30)
+        pendente = AGORA - timedelta(days=12)
+        ult_data = AGORA - timedelta(days=4, hours=2)
+        termo = self.cria_termo(self.projeto, dtinicio=inicio)
+        TermoStatus.objects.create(termo=termo, rede=self.rede_youtube, status='I', ult_data=ult_data,
+                                   inicio_pendente=pendente, topo=AGORA - timedelta(days=1))
+        item = self.get_termos()[0]
+        self.assertEqual(item['busca_inicio'], iso(pendente))
+        self.assertEqual(item['busca_fim'], iso(ult_data))
+        self.assertEqual(item['status'], 'I')
+
+    def test_termostatus_interrompido_com_ult_data_ate_inicio_pendente_fica_fora(self):
+        pendente = AGORA - timedelta(days=12)
+        termo = self.cria_termo(self.projeto, dtinicio=AGORA - timedelta(days=30))
+        TermoStatus.objects.create(termo=termo, rede=self.rede_youtube, status='I', ult_data=pendente,
+                                   inicio_pendente=pendente)
+        self.assertEqual(self.get_termos(), [])
+
+    def test_inicio_pendente_e_ignorado_fora_do_status_interrompido(self):
+        termo = self.cria_termo(self.projeto, dtinicio=AGORA - timedelta(days=30))
+        ult_data = AGORA - timedelta(days=2)
+        TermoStatus.objects.create(termo=termo, rede=self.rede_youtube, status='A', ult_data=ult_data,
+                                   inicio_pendente=AGORA - timedelta(days=12))
+        item = self.get_termos()[0]
+        self.assertEqual(item['busca_inicio'], iso(ult_data))
+        self.assertEqual(item['busca_fim'], iso(AGORA))
+
     def test_termostatus_interrompido_ignora_a_dtfinal_do_termo(self):
         inicio = AGORA - timedelta(days=30)
         ult_data = AGORA - timedelta(days=4)
@@ -379,6 +407,12 @@ class YoutubeProcTests(BaseYoutubeApi):
             ({**validos, 'limite': 0}, False),
             ({**validos, 'limite': None}, False),
             ({**validos, 'limite': []}, False),
+            ({**validos, 'busca_fim': '2026-11-20T00:00:00'}, False),  # sem fuso
+            ({**validos, 'busca_fim': '2026-11-20'}, False),
+            ({**validos, 'busca_fim': 'ontem'}, False),
+            ({**validos, 'busca_fim': 20261120}, False),
+            ({**validos, 'busca_fim': ''}, False),
+            ({**validos, 'busca_fim': '2026-13-45T00:00:00Z'}, False),
         ]
         for dados, bruto in invalidos:
             with self.subTest(dados=dados):
@@ -543,25 +577,191 @@ class YoutubeProcTests(BaseYoutubeApi):
         self.termo.dtinicio = datetime(2026, 11, 28, tzinfo=UTC)
         self.termo.save()
         inicio = iso(self.termo.dtinicio)
+        topo = '2026-11-30T00:00:00Z'
 
-        # 1ª execução: busca 28/11 -> agora, estoura o limite em 29/11 10:00
+        # 1ª execução: busca 28/11 -> 30/11, estoura o limite em 29/11 10:00
         item = self.get_termos()[0]
         self.assertEqual((item['busca_inicio'], item['busca_fim'], item['status']), (inicio, iso(AGORA), 'A'))
-        self.post({'tot_registros': 500, 'dt_final': '2026-11-29T10:00:00Z', 'limite': True})
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-29T10:00:00Z', 'limite': True, 'busca_fim': topo})
 
         # 2ª execução: falta o trecho mais antigo, de dtinicio até 29/11 10:00
         item = self.get_termos()[0]
         self.assertEqual(item['busca_inicio'], inicio)
         self.assertEqual(item['busca_fim'], '2026-11-29T10:00:00Z')
         self.assertEqual(item['status'], 'I')
-        resposta = self.post({'tot_registros': 120, 'dt_final': '2026-11-29T10:00:00Z', 'limite': False})
-        self.assertEqual(json.loads(resposta.content), {'status': 'A', 'ult_data': '2026-11-29T10:00:00Z'})
+        resposta = self.post({'tot_registros': 120, 'dt_final': '2026-11-29T10:00:00Z', 'limite': False,
+                              'busca_fim': '2026-11-29T10:00:00Z'})
+        # o termo pula para o topo da busca que estourou
+        self.assertEqual(json.loads(resposta.content), {'status': 'A', 'ult_data': topo})
 
-        # 3ª execução: volta ao normal, de 29/11 10:00 até agora
+        # 3ª execução: só do topo até agora
         item = self.get_termos()[0]
-        self.assertEqual(item['busca_inicio'], '2026-11-29T10:00:00Z')
+        self.assertEqual(item['busca_inicio'], topo)
         self.assertEqual(item['busca_fim'], iso(AGORA))
         self.assertEqual(item['status'], 'A')
+
+    def test_sequencia_completa_ate_concluir(self):
+        # termo de 01/06 a 01/07 (passado), sem TermoStatus
+        self.termo.dtinicio = datetime(2026, 6, 1, tzinfo=UTC)
+        self.termo.dtfinal = datetime(2026, 7, 1, tzinfo=UTC)
+        self.termo.save()
+        self.assertFalse(TermoStatus.objects.exists())
+
+        item = self.get_termos()[0]
+        self.assertEqual((item['busca_inicio'], item['busca_fim'], item['status']),
+                         ('2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z', 'A'))
+
+        # 1º estouro: a busca foi de 01/06 a 01/07 e parou em 16/06
+        resposta = self.post({'tot_registros': 500, 'dt_final': '2026-06-16T00:00:00Z', 'limite': True,
+                              'busca_fim': '2026-07-01T00:00:00Z'})
+        self.assertEqual(json.loads(resposta.content), {'status': 'I', 'ult_data': '2026-06-16T00:00:00Z'})
+        item = self.get_termos()[0]
+        self.assertEqual((item['busca_inicio'], item['busca_fim'], item['status']),
+                         ('2026-06-01T00:00:00Z', '2026-06-16T00:00:00Z', 'I'))
+
+        # a faixa 'I' estoura de novo: só recua
+        self.post({'tot_registros': 500, 'dt_final': '2026-06-10T00:00:00Z', 'limite': True,
+                   'busca_fim': '2026-06-16T00:00:00Z'})
+        item = self.get_termos()[0]
+        self.assertEqual((item['busca_inicio'], item['busca_fim'], item['status']),
+                         ('2026-06-01T00:00:00Z', '2026-06-10T00:00:00Z', 'I'))
+        status = self.status_youtube()
+        self.assertEqual(status.inicio_pendente, datetime(2026, 6, 1, tzinfo=UTC))
+        self.assertEqual(status.topo, datetime(2026, 7, 1, tzinfo=UTC))
+
+        # a faixa 'I' termina sem estourar: ult_data = topo = dtfinal, e o termo conclui
+        resposta = self.post({'tot_registros': 80, 'dt_final': '2026-06-10T00:00:00Z', 'limite': False,
+                              'busca_fim': '2026-06-10T00:00:00Z'})
+        self.assertEqual(json.loads(resposta.content), {'status': 'C', 'ult_data': '2026-07-01T00:00:00Z'})
+        status = self.status_youtube()
+        self.assertEqual(status.ult_data, datetime(2026, 7, 1, tzinfo=UTC))
+        self.assertEqual(status.status, 'C')
+        self.assertIsNone(status.inicio_pendente)
+        self.assertIsNone(status.topo)
+        self.assertEqual(self.get_termos(), [])
+
+    def test_sequencia_com_ult_data_previo_usa_o_ult_data_como_inicio_pendente(self):
+        # termo já em dia até 20/06: o estouro numa busca recente não pode refazer o histórico desde dtinicio
+        self.termo.dtinicio = datetime(2026, 6, 1, tzinfo=UTC)
+        self.termo.save()
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='A',
+                                   ult_data=datetime(2026, 6, 20, tzinfo=UTC))
+
+        item = self.get_termos()[0]
+        self.assertEqual((item['busca_inicio'], item['busca_fim']), ('2026-06-20T00:00:00Z', iso(AGORA)))
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-10T00:00:00Z', 'limite': True, 'busca_fim': iso(AGORA)})
+        self.assertEqual(self.status_youtube().inicio_pendente, datetime(2026, 6, 20, tzinfo=UTC))
+
+        item = self.get_termos()[0]
+        self.assertEqual((item['busca_inicio'], item['busca_fim'], item['status']),
+                         ('2026-06-20T00:00:00Z', '2026-11-10T00:00:00Z', 'I'))
+
+        resposta = self.post({'tot_registros': 200, 'dt_final': '2026-11-10T00:00:00Z', 'busca_fim': iso(AGORA)})
+        self.assertEqual(json.loads(resposta.content), {'status': 'A', 'ult_data': iso(AGORA)})
+        # em dia: nada mais a buscar
+        self.assertEqual(self.get_termos(), [])
+
+    # --- transições do status 'I' (Decisão 10) ---
+
+    def test_primeiro_estouro_grava_inicio_pendente_com_o_ult_data_anterior(self):
+        anterior = datetime(2026, 11, 15, tzinfo=UTC)
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='A', ult_data=anterior)
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True,
+                   'busca_fim': '2026-11-29T00:00:00Z'})
+        status = self.status_youtube()
+        self.assertEqual(status.inicio_pendente, anterior)
+        self.assertEqual(status.topo, datetime(2026, 11, 29, tzinfo=UTC))
+        self.assertEqual(status.ult_data, datetime(2026, 11, 22, tzinfo=UTC))
+        self.assertEqual(status.status, 'I')
+
+    def test_primeiro_estouro_sem_ult_data_usa_dtinicio_como_inicio_pendente(self):
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True,
+                   'busca_fim': '2026-11-29T00:00:00Z'})
+        self.assertEqual(self.status_youtube().inicio_pendente, self.termo.dtinicio)
+
+    def test_primeiro_estouro_com_termostatus_sem_ult_data_usa_dtinicio(self):
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='A', ult_data=None)
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True})
+        self.assertEqual(self.status_youtube().inicio_pendente, self.termo.dtinicio)
+
+    def test_primeiro_estouro_sem_busca_fim_usa_agora_como_topo(self):
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True})
+        self.assertEqual(self.status_youtube().topo, AGORA)
+
+    def test_primeiro_estouro_sem_busca_fim_usa_a_dtfinal_passada_como_topo(self):
+        self.termo.dtfinal = datetime(2026, 11, 25, tzinfo=UTC)
+        self.termo.save()
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True})
+        self.assertEqual(self.status_youtube().topo, datetime(2026, 11, 25, tzinfo=UTC))
+
+    def test_primeiro_estouro_sem_busca_fim_com_dtfinal_futura_usa_agora(self):
+        self.termo.dtfinal = AGORA + timedelta(days=5)
+        self.termo.save()
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True})
+        self.assertEqual(self.status_youtube().topo, AGORA)
+
+    def test_busca_fim_nulo_e_ignorado(self):
+        resposta = self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True,
+                              'busca_fim': None})
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(self.status_youtube().topo, AGORA)
+
+    def test_busca_fim_com_offset_e_normalizado_para_utc(self):
+        self.post({'tot_registros': 500, 'dt_final': '2026-11-22T00:00:00Z', 'limite': True,
+                   'busca_fim': '2026-11-29T00:00:00-03:00'})
+        self.assertEqual(self.status_youtube().topo, datetime(2026, 11, 29, 3, tzinfo=UTC))
+
+    def test_estouro_dentro_do_atraso_so_recua_ult_data(self):
+        pendente = datetime(2026, 11, 1, tzinfo=UTC)
+        topo = datetime(2026, 11, 29, tzinfo=UTC)
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='I',
+                                   ult_data=datetime(2026, 11, 20, tzinfo=UTC), inicio_pendente=pendente, topo=topo)
+        resposta = self.post({'tot_registros': 500, 'dt_final': '2026-11-12T00:00:00Z', 'limite': True,
+                              'busca_fim': '2026-11-20T00:00:00Z'})
+        self.assertEqual(json.loads(resposta.content), {'status': 'I', 'ult_data': '2026-11-12T00:00:00Z'})
+        status = self.status_youtube()
+        self.assertEqual(status.inicio_pendente, pendente)
+        self.assertEqual(status.topo, topo)
+
+    def test_fim_do_atraso_pula_para_o_topo_e_limpa_os_campos(self):
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='I',
+                                   ult_data=datetime(2026, 11, 20, tzinfo=UTC),
+                                   inicio_pendente=datetime(2026, 11, 1, tzinfo=UTC),
+                                   topo=datetime(2026, 11, 29, tzinfo=UTC))
+        resposta = self.post({'tot_registros': 30, 'dt_final': '2026-11-20T00:00:00Z'})
+        self.assertEqual(json.loads(resposta.content), {'status': 'A', 'ult_data': '2026-11-29T00:00:00Z'})
+        status = self.status_youtube()
+        self.assertEqual(status.ult_data, datetime(2026, 11, 29, tzinfo=UTC))
+        self.assertIsNone(status.inicio_pendente)
+        self.assertIsNone(status.topo)
+
+    def test_fim_do_atraso_conclui_quando_o_topo_alcanca_a_dtfinal(self):
+        self.termo.dtfinal = datetime(2026, 11, 29, tzinfo=UTC)
+        self.termo.save()
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='I',
+                                   ult_data=datetime(2026, 11, 20, tzinfo=UTC),
+                                   inicio_pendente=datetime(2026, 11, 1, tzinfo=UTC),
+                                   topo=datetime(2026, 11, 29, tzinfo=UTC))
+        resposta = self.post({'tot_registros': 30, 'dt_final': '2026-11-20T00:00:00Z'})
+        self.assertEqual(json.loads(resposta.content)['status'], 'C')
+
+    def test_fim_do_atraso_sem_topo_registro_antigo_usa_dt_final(self):
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='I',
+                                   ult_data=datetime(2026, 11, 20, tzinfo=UTC))
+        resposta = self.post({'tot_registros': 30, 'dt_final': '2026-11-20T00:00:00Z'})
+        self.assertEqual(json.loads(resposta.content), {'status': 'A', 'ult_data': '2026-11-20T00:00:00Z'})
+        status = self.status_youtube()
+        self.assertIsNone(status.inicio_pendente)
+        self.assertIsNone(status.topo)
+
+    def test_sem_limite_fora_do_atraso_nao_mexe_nos_campos_novos(self):
+        TermoStatus.objects.create(termo=self.termo, rede=self.rede_youtube, status='A',
+                                   ult_data=datetime(2026, 11, 20, tzinfo=UTC))
+        self.post({'tot_registros': 5, 'dt_final': '2026-11-25T00:00:00Z', 'busca_fim': '2026-11-25T00:00:00Z'})
+        status = self.status_youtube()
+        self.assertEqual(status.ult_data, datetime(2026, 11, 25, tzinfo=UTC))
+        self.assertIsNone(status.inicio_pendente)
+        self.assertIsNone(status.topo)
 
     # --- log do limite ---
 

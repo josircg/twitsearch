@@ -39,7 +39,18 @@ Exemplo, termo de 28/11 a 30/11:
 1. A 1ª execução busca 28/11 → 30/11 e estoura em 29/11 10:00. A Capitu grava `ult_data = 29/11 10:00` e status `'I'`.
 2. A 2ª execução busca 28/11 → 29/11 10:00 e termina sem estourar. A Capitu grava `ult_data = 29/11 10:00` (o fim da faixa) e status `'C'` ou `'A'`.
 
-Os riscos desse desenho estão nas Pendências 6 e 7.
+Os riscos desse desenho estão nas Pendências 6 e 7. O teste local de 04/12 confirmou os dois, e a **Decisão 10** os corrige com dois campos no `TermoStatus`:
+
+| Situação do `TermoStatus` (YouTube) | Faixa devolvida pela Capitu (com a correção) |
+|---|---|
+| não existe | `termo.dtinicio` → fim |
+| status `'I'` | `inicio_pendente` (ou `termo.dtinicio`, se vazio) → `ult_data` |
+| outro status | `ult_data` → fim |
+
+No mesmo exemplo, com a correção:
+1. A 1ª execução busca 28/11 → 30/11 e estoura em 29/11 10:00. A Capitu grava `ult_data = 29/11 10:00`, `inicio_pendente = 28/11`, `topo = 30/11` e status `'I'`.
+2. A 2ª execução busca 28/11 → 29/11 10:00 e termina sem estourar. A Capitu grava `ult_data = topo = 30/11`, limpa os dois campos e põe o status `'C'` ou `'A'`.
+3. A 3ª execução busca só 30/11 → agora.
 
 ### Produção (`GET /api/termos/3`, 28/11/2026)
 - **81 termos em 12 projetos**, todos de projetos ativos.
@@ -67,7 +78,8 @@ Os riscos desse desenho estão nas Pendências 6 e 7.
 ### 1. Migração de `TermoStatus.ult_data`
 Critérios de aceite:
 1. Uma migração em `core/migrations` SHALL criar a coluna `ult_data` (`DateTimeField`, `null=True`, `blank=True`) em `core_termostatus`.
-2. `TermoStatus` não tem admin hoje. Criar um fica fora desta entrega; o andamento é conferido pelo `Processamento` (req. 3.8), que já tem admin.
+2. Uma segunda migração SHALL criar `inicio_pendente` e `topo` (`DateTimeField`, `null=True`, `blank=True`) em `core_termostatus` (Decisão 10).
+3. `TermoStatus` não tem admin hoje. Criar um fica fora desta entrega; o andamento é conferido pelo `Processamento` (req. 3.8), que já tem admin.
 
 ### 2. Faixa de busca no `GET /api/termos/3`
 **User story:** Como Mage, quero receber de cada termo do YouTube a faixa de datas que falta coletar.
@@ -75,7 +87,7 @@ Critérios de aceite:
 Critérios de aceite:
 1. Para `rede_id == REDE_YOUTUBE`, cada termo SHALL trazer duas chaves novas, em RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`), calculadas assim:
    - `fim` = `termo.dtfinal` WHEN ela existe e já passou; senão, agora (`timezone.now()`). Isso inclui `dtfinal` vazia: o pseudocódigo da issue deixaria `None` nesse caso;
-   - WHEN existe `TermoStatus(termo, rede=YouTube)` com status `'I'` e `ult_data` preenchido: `busca_inicio = termo.dtinicio` e `busca_fim = ult_data`;
+   - WHEN existe `TermoStatus(termo, rede=YouTube)` com status `'I'` e `ult_data` preenchido: `busca_inicio = inicio_pendente` (ou `termo.dtinicio`, se `inicio_pendente` estiver vazio) e `busca_fim = ult_data`;
    - WHEN existe `TermoStatus` com outro status: `busca_inicio = ult_data` (ou `termo.dtinicio`, se `ult_data` estiver vazio) e `busca_fim = fim`;
    - WHEN não existe `TermoStatus`: `busca_inicio = termo.dtinicio` e `busca_fim = fim`.
 2. As chaves atuais `dtinicio` e `dtfinal` (no formato `%Y-%m-%d`) SHALL continuar como estão, para não quebrar outros consumidores.
@@ -91,11 +103,15 @@ Critérios de aceite:
 Critérios de aceite:
 1. A rota SHALL aceitar só `POST` (outro método → 405) e ser `csrf_exempt`.
 2. O header `auth` SHALL ser validado contra `settings.AUTH_KEYS`, como nos outros endpoints. Sem chave válida → 403.
-3. O corpo SHALL ser JSON: `{"tot_registros": <int >= 0>, "dt_final": "<RFC 3339>", "limite": <bool, opcional, padrão false>}`. JSON inválido, campo ausente, `tot_registros` negativo ou não inteiro, `dt_final` sem fuso, ou `limite` que não seja booleano → 400.
+3. O corpo SHALL ser JSON: `{"tot_registros": <int >= 0>, "dt_final": "<RFC 3339>", "limite": <bool, opcional, padrão false>, "busca_fim": "<RFC 3339, opcional>"}`. `busca_fim` é o fim da faixa que o Mage buscou. JSON inválido, campo ausente, `tot_registros` negativo ou não inteiro, `dt_final` ou `busca_fim` sem fuso, ou `limite` que não seja booleano → 400.
 4. Termo inexistente → 404.
 5. O sistema SHALL fazer `TermoStatus.objects.get_or_create(termo=termo, rede_id=REDE_YOUTUBE)`. A issue esquece que `get_or_create` devolve uma tupla.
-6. `ult_data` SHALL receber `dt_final`, mesmo que seja anterior ao valor atual. No desenho da issue, a data recua enquanto o termo está em `'I'`.
-7. `status` SHALL ser `'I'` WHEN `limite` é verdadeiro. Senão, `'C'` WHEN `termo.dtfinal` existe e `ult_data >= termo.dtfinal`; senão, `'A'`. Com `dtfinal` vazia, o status fica `'A'`.
+6. O `TermoStatus` SHALL ser atualizado conforme o status atual e o `limite` (Decisão 10):
+   - **status diferente de `'I'` e `limite`:** `inicio_pendente` = início da faixa que foi buscada (o `ult_data` atual ou, sem ele, `termo.dtinicio`); `topo` = `busca_fim` do payload (sem ele, `termo.dtfinal` se já passou, senão agora); `ult_data = dt_final`; status `'I'`;
+   - **status `'I'` e `limite`:** `ult_data = dt_final` (recua até a nova quebra); `inicio_pendente` e `topo` não mudam; continua `'I'`;
+   - **status `'I'` e sem `limite`** (o atraso terminou): `ult_data = topo` (ou `dt_final`, se `topo` estiver vazio, para registros antigos); `inicio_pendente` e `topo` são limpos;
+   - **status diferente de `'I'` e sem `limite`:** `ult_data = dt_final`, como antes.
+7. Sem `limite`, o status SHALL ser `'C'` WHEN `termo.dtfinal` existe e `ult_data >= termo.dtfinal`; senão, `'A'`. Com `dtfinal` vazia, o status fica `'A'`.
 8. O sistema SHALL criar `Processamento(dt=agora, tipo=PROC_YOUTUBE, termo=termo, status=CONCLUIDO, tot_registros=tot_registros)`.
 9. A resposta SHALL ser `200` com `{"status": <status>, "ult_data": "<RFC 3339>"}`.
 10. WHEN `limite` é verdadeiro, o fato SHALL ficar registrado no log da Capitu (termo, `dt_final` e `tot_registros`).
@@ -128,6 +144,7 @@ Critérios de aceite:
 2. `dt_final` SHALL ser (Decisão 9):
    - WHEN `limite`: o `publishedAt` do vídeo **mais antigo gravado** na busca;
    - senão: o fim da faixa buscada (`busca_fim`). Isso vale também quando a faixa não tem vídeos; senão, o termo nunca avança.
+   - O POST SHALL levar também `busca_fim` (o fim da faixa buscada), que a Capitu usa como `topo` no primeiro estouro (req. 3.6).
 3. `tot_registros` SHALL ser o número de vídeos do termo enviados com sucesso ao OpenSearch. `limite` segue o req. 5.2.
 4. WHEN o bulk do termo tem erro THEN o bloco SHALL NOT chamar o `youtube_proc` para esse termo. A próxima execução refaz a faixa, e o upsert não duplica documentos.
 5. WHEN as chaves da API acabam no meio de um termo (`LimiteAtingido`) THEN o bloco SHALL enviar ao OpenSearch o que já foi coletado, SHALL NOT chamar o `youtube_proc` desse termo e SHALL encerrar a execução sem erro, mas SHALL avisar por XMPP quantos termos ficaram sem vez. A cota esgotada não é o `limite` de 500: não leva o termo ao status `'I'`.
@@ -155,7 +172,6 @@ Critérios de aceite:
 - Comentários dos vídeos e coleta por canal (`youtube_channels`).
 - Link "Resultado" do painel para projetos do YouTube (continua só Telegram).
 - Criar um admin para `TermoStatus`. Um termo concluído volta sozinho quando a `dtfinal` é aumentada (req. 2.4).
-- As correções das Pendências 6 e 7 (segundo marcador no `TermoStatus`).
 
 ## Pendências
 1. **Cota da API.** A documentação atual do `search.list` fala em "1 unit in the Search Queries quota bucket" e em "100 calls per day". O `APIKeyRotator` soma `per_page` (50) por busca. Antes de ligar o trigger, é preciso conferir no Google Cloud a cota real de cada chave e ajustar `_increment`/`limit` em `utils/youtube.py`. Com 100 buscas por dia, cada chave cobre uns 10 termos com o limite de 500 (10 páginas cada).
@@ -165,31 +181,38 @@ Critérios de aceite:
    - Em produção, 61 dos 81 termos (8 de 12 projetos) estão sem `prefix`. Pelo req. 7.1, esses documentos vão para `vtrack-prod-*`.
    - É preciso confirmar se o Gestão lê o YouTube de `vtrack-prod-*`, ou preencher o `prefix` desses 8 projetos antes de ligar a coleta.
 5. **Perfil OpenSearch local.** O `io_config.yaml` local tem os perfis `opensearch-prod` e `opensearch-local` apontando para o OpenSearch do docker. Em outra máquina, conferir antes de testar, para não gravar no cluster real.
-6. **Risco: o termo volta ao trecho que estourou depois de terminar o atraso.**
+6. **Risco (corrigido): o termo volta ao trecho que estourou depois de terminar o atraso.**
    - Quando a faixa `'I'` termina sem estourar, `ult_data` vira o fim dessa faixa (o ponto da quebra), e o termo volta para `'A'`.
    - A próxima busca vai do ponto da quebra até agora. Ela inclui de novo o trecho que a busca que estourou já tinha coletado.
    - Se esse trecho tiver mais de 500 vídeos, a busca estoura de novo, o termo volta para `'I'` e refaz o atraso a partir de `termo.dtinicio`. O termo pode alternar entre `'A'` e `'I'`, recoletando o mesmo histórico.
-   - Correção sugerida, fora desta entrega: guardar no `TermoStatus` o "topo" da busca que estourou e, quando o atraso terminar, levar `ult_data` direto para ele.
+   - **Corrigido pela Decisão 10** (campo `topo`).
    - Pelo teste local de 04/12, isso não depende de um trecho específico: **qualquer termo com mais vídeos no período do que o `max_por_termo` nunca chega a `'C'`**. Quando a faixa `'I'` termina, o `ult_data` fica perto do início, a faixa seguinte volta a ter mais vídeos que o limite, e o ciclo recomeça. Em produção, isso atinge a maioria dos termos (o Deworming tem cerca de 1.100 vídeos em 6 meses).
    - Acompanhar nos `Processamento` do YouTube se um termo alterna `limite` com frequência.
-7. **Risco: o status `'I'` sempre volta a `termo.dtinicio`.**
+7. **Risco (corrigido): o status `'I'` sempre volta a `termo.dtinicio`.**
    - Um termo que já estava em dia (`ult_data` recente) e estoura o limite numa execução recente refaz o histórico inteiro desde `termo.dtinicio`.
    - Teste local de 04/12 (Deworming, `max_por_termo=100`): a 1ª execução estourou em 16/06 e o termo foi para `'I'`. A 2ª buscou de 01/01, e não de 01/06, onde a coleta tinha parado: dos 100 vídeos, 48 eram novos e cerca de 52 já estavam coletados.
-   - Correção sugerida, fora desta entrega: guardar também o início da faixa que ficou faltando.
+   - **Corrigido pela Decisão 10** (campo `inicio_pendente`).
 8. **Datalake.** A versão de 30/11 da issue tirou a frase "por enquanto não vamos gravar o registro bruto no datalake". Confirmar com o autor se a regra continua.
+9. **A API do YouTube perde vídeos em faixas longas.** Teste local de 04/12, Deworming, 01/06 a 16/06/2025:
+   - no OpenSearch havia **48** vídeos dessa quinzena, vindos de buscas em faixas maiores (01/01 → 16/06 e 01/06 → 01/07);
+   - a busca só nessa quinzena trouxe **102**;
+   - nenhuma das buscas longas tinha estourado o limite. A API simplesmente terminou a paginação mais cedo, como a documentação avisa ("pode vir incompleto" com `order=date` e filtro de data).
+   - Portanto, "a API terminou as páginas" não garante que a faixa foi lida inteira, e o `limite` não detecta essa perda.
+   - A correção da Decisão 10 ajuda indiretamente, porque cada estouro encurta a faixa seguinte. Mas uma faixa longa que vem incompleta sem estourar é marcada como concluída.
+   - A avaliar: limitar o tamanho máximo da faixa (ex.: buscar no máximo N dias por vez) para reduzir a perda.
 
 ## Decisões
 1. **Controle por status `'I'`, sem janelas (issue atualizada em 30/11/2026, adotado em 03/12/2026).**
    - A Capitu devolve a faixa conforme a tabela da introdução, e o Mage busca a faixa inteira com `order=date` e no máximo 500 vídeos.
    - Quando estoura, o Mage manda `limite = true` e o vídeo mais antigo gravado. O termo fica em `'I'`, e a próxima busca vai de `termo.dtinicio` até esse vídeo.
    - Substitui a janela fixa de 7 dias da versão anterior desta spec. A janela foi testada localmente em 30/11 com o projeto 91.
-   - Riscos: Pendências 6 e 7.
+   - Riscos: Pendências 6 e 7, corrigidos pela Decisão 10.
 2. **Chaves novas no `termos`.** `busca_inicio` e `busca_fim` em UTC, com hora, em vez de mudar `dtinicio`/`dtfinal`. Truncar para o dia faria a coleta refazer o mesmo dia sem parar, e mudar o formato das chaves atuais afetaria outros consumidores.
 3. **Ordem dos termos do YouTube (a confirmar).** Com a cota curta, os últimos termos da lista ficam sem vez quando a cota acaba. Adotado: a Capitu ordena os termos pelo último `Processamento` do YouTube, do mais antigo para o mais recente, com os nunca processados primeiro (rodízio). Alternativa: manter a ordem por projeto.
 4. **Autenticação no `youtube_proc`.** Exigida (`AUTH_KEYS`). O `update_processo` do Telegram está com a checagem comentada, e isso não deve ser copiado.
 5. **Projetos interrompidos (a confirmar).** Adotado: no YouTube, só termos de projetos ativos (`projeto.status = 'A'`), porque a cota é curta (req. 2.5). Alternativa: manter o comportamento do Telegram, que só exclui os concluídos. Hoje os 12 projetos com YouTube estão ativos, então a escolha não muda nada de imediato.
 6. **`termo.status` do Twitter não vale no YouTube (a confirmar).** Metade dos termos está `'C'` no Twitter, mas o Mage antigo coletava todos no YouTube. A spec mantém isso (req. 2.3). Se o `'C'` do Twitter também significar "parar o termo", a regra muda para excluir `termo.status in ('C', 'X')`, e só 41 termos seguem.
-7. **Até onde voltar na coleta: pelo `dtinicio` do termo (decidido em 04/12/2026).** Para não coletar anos de histórico, ajuste o `dtinicio` do termo no admin. Ele vale para a faixa normal e para a faixa `'I'`, que sempre volta a `dtinicio`. O comando `youtube_inicia_status`, que gravava um `ult_data` inicial, foi removido: com o desenho da issue, o corte dele se perdia no primeiro estouro (Pendência 7).
+7. **Até onde voltar na coleta: pelo `dtinicio` do termo (decidido em 04/12/2026).** Para não coletar anos de histórico, ajuste o `dtinicio` do termo no admin. Ele vale para a primeira faixa do termo; depois, a faixa `'I'` usa o `inicio_pendente` (Decisão 10). O comando `youtube_inicia_status`, que gravava um `ult_data` inicial, foi removido: com o desenho da issue, o corte dele se perdia no primeiro estouro (Pendência 7).
 8. **Id do documento: um por vídeo (decidido em 30/11/2026).** Fica `yt:{video_id}`, e o `monitoramento_id` gravado é quem define o projeto do documento.
    - **Por quê:** no Gestão, os dados são lidos pelo prefixo do índice (ex.: `capitu*`). Com um documento por termo (`yt:{video}_{termo}`, o padrão do Telegram), um vídeo encontrado por dois termos do mesmo projeto apareceria duplicado.
    - **Consequência aceita:** um vídeo encontrado por termos de projetos diferentes que gravam no mesmo índice (ex.: os 61 termos sem prefixo, todos em `vtrack-prod`) fica com o `monitoramento_id`/`busca_id` da última coleta, e sai do resultado do projeto anterior.
@@ -200,3 +223,8 @@ Critérios de aceite:
 9. **O que vai em `dt_final` (interpretação desta spec).** A issue diz `'dt_final': publishedAt`.
    - **Com `limite`:** o `publishedAt` do vídeo mais antigo gravado. É o ponto da quebra, e a faixa `'I'` termina nele.
    - **Sem `limite`:** o fim da faixa buscada. Ele cobre a faixa sem vídeos, que não tem `publishedAt`, e evita refazer o trecho entre o vídeo mais novo e o fim da busca.
+10. **Correção do controle por status `'I'` (decidido em 04/12/2026).** Dois campos novos no `TermoStatus` corrigem as Pendências 6 e 7, sem mudar o contrato do status `'I'`:
+    - **`inicio_pendente`:** onde começa o trecho que ficou faltando. Gravado no primeiro estouro com o início da faixa buscada. A faixa `'I'` começa nele, e não em `termo.dtinicio`. Evita recoletar o histórico que já existia antes do estouro.
+    - **`topo`:** até onde a busca que estourou chegou (o `busca_fim` que o Mage manda). Quando a faixa `'I'` termina, `ult_data` pula para ele, e o termo segue para frente sem recoletar o trecho já gravado.
+    - Os dois são limpos quando o atraso termina.
+    - Registros `'I'` antigos, sem os campos, continuam funcionando como no desenho da issue (fallback para `termo.dtinicio` e `dt_final`).

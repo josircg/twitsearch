@@ -23,16 +23,22 @@ def iso_utc(dt):
     return dt.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+def fim_busca_youtube(termo, agora):
+    """Fim padrão da busca do YouTube: termo.dtfinal se já passou; senão (inclusive vazia) agora."""
+    return termo.dtfinal if termo.dtfinal and termo.dtfinal < agora else agora
+
+
 def datas_busca_youtube(termo, status_record, agora):
     """Intervalo que falta coletar do termo no YouTube: (busca_inicio, busca_fim).
 
-    Status 'I' (a última busca estourou o limite): falta o trecho mais antigo, de termo.dtinicio até
-    ult_data (o vídeo mais antigo gravado). Nos outros casos: de ult_data (ou dtinicio) até o fim.
+    Status 'I' (a última busca estourou o limite): falta o trecho mais antigo, de inicio_pendente (ou
+    termo.dtinicio, em registros sem ele) até ult_data (o vídeo mais antigo gravado). Nos outros casos:
+    de ult_data (ou dtinicio) até o fim.
     """
-    fim = termo.dtfinal if termo.dtfinal and termo.dtfinal < agora else agora
+    fim = fim_busca_youtube(termo, agora)
     if status_record and status_record.ult_data:
         if status_record.status == 'I':
-            return termo.dtinicio, status_record.ult_data
+            return status_record.inicio_pendente or termo.dtinicio, status_record.ult_data
         return status_record.ult_data, fim
     return termo.dtinicio, fim
 
@@ -242,7 +248,8 @@ def processo_rede_set(request: HttpRequest, termo_id: int, rede_id: int, process
 
 
 # Checkpoint do Mage ao terminar um termo do YouTube: grava até onde a coleta chegou (dt_final) e
-# registra um Processamento. ult_data recebe sempre o dt_final (pode recuar); "limite" leva o termo a 'I'.
+# registra um Processamento. "limite" (a busca estourou o máximo de registros) leva o termo a 'I'; enquanto
+# estiver em 'I', ult_data só recua e, ao terminar, pula para o topo da busca que estourou (Decisão 10).
 @csrf_exempt
 @require_POST
 def youtube_proc(request: HttpRequest, termo_id: int):
@@ -255,6 +262,11 @@ def youtube_proc(request: HttpRequest, termo_id: int):
         tot = payload['tot_registros']
         dt_final = parse_datetime(payload['dt_final'])
         limite = payload.get('limite', False)
+        busca_fim = None
+        if payload.get('busca_fim') is not None:
+            busca_fim = parse_datetime(payload['busca_fim'])
+            if busca_fim is None or timezone.is_naive(busca_fim):
+                raise ValueError
         if (not isinstance(tot, int) or isinstance(tot, bool) or tot < 0
                 or dt_final is None or timezone.is_naive(dt_final) or not isinstance(limite, bool)):
             raise ValueError
@@ -263,7 +275,21 @@ def youtube_proc(request: HttpRequest, termo_id: int):
 
     with transaction.atomic():
         status, _ = TermoStatus.objects.select_for_update().get_or_create(termo=termo, rede_id=REDE_YOUTUBE)
-        status.ult_data = dt_final
+        em_atraso = status.status == 'I'
+        if limite and not em_atraso:
+            # 1º estouro: guarda o início da faixa buscada (o ult_data de antes deste POST) e o topo
+            status.inicio_pendente = status.ult_data or termo.dtinicio
+            status.topo = busca_fim or fim_busca_youtube(termo, timezone.now())
+            status.ult_data = dt_final
+        elif limite:
+            # novo estouro dentro do atraso: só recua
+            status.ult_data = dt_final
+        elif em_atraso:
+            # o atraso terminou: pula para o topo já coletado (registros antigos, sem topo, usam dt_final)
+            status.ult_data = status.topo or dt_final
+            status.inicio_pendente = status.topo = None
+        else:
+            status.ult_data = dt_final
         if limite:
             status.status = 'I'
         elif termo.dtfinal and status.ult_data >= termo.dtfinal:

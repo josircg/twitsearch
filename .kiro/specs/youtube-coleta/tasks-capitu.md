@@ -34,6 +34,13 @@ As tarefas 3, 5 e 7 acima foram feitas com o desenho anterior (janela, data que 
   - Feito (03/12): `core/tests_youtube_api.py` com 60 testes OK. A suíte `core telegram utils` roda 297 testes, e o único erro é o antigo do prefixo de 21 caracteres.
   - Detalhes: no modo `'I'` a faixa ignora a `dtfinal` do termo; `limite: null` dá 400; um `truncado` enviado é ignorado.
 
+## 1.2 Correção de 04/12 — `inicio_pendente` e `topo` (Decisão 10)
+- [x] C1. Campos `inicio_pendente` e `topo` no `TermoStatus` e migração `0061` (req. 1.2)
+- [x] C2. `termos`: a faixa `'I'` começa em `inicio_pendente` (ou `dtinicio`) (req. 2.1)
+- [x] C3. `youtube_proc`: `busca_fim` opcional no payload e as quatro transições do req. 3.6
+- [x] C4. Testes da correção (design, Testes > Capitu)
+  - Feito (04/12): migração `0061_termostatus_inicio_pendente_topo`; `fim_busca_youtube` compartilhado entre o GET e o 1º estouro. `core/tests_youtube_api.py` com 78 testes OK; a suíte `core telegram utils` roda 301 testes, e o único erro é o antigo do prefixo.
+
 ## 2. Produção
 - [ ] 8. Deploy em produção (com `migrate`)
 - [ ] 9. Ajustar no admin o `dtinicio` dos termos do YouTube até onde se quer o histórico (Decisão 7)
