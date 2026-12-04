@@ -61,6 +61,16 @@ As tarefas 3, 5, 6, 7 e 9 acima foram feitas com a janela de 7 dias. Esta revis�
     - execução 3: faixa 01/06 → 02/06, 29 vídeos, sem limite; `ult_data` = `topo` = 01/07, campos limpos, `'C'`, e o termo saiu da lista.
   - Nenhuma busca fora de junho, ou seja, nada de histórico recoletado.
 
+## 1.3 Tamanho máximo da faixa — `MAX_DIAS_FAIXA` (Decisão 11, Pendência 9)
+- [x] M1. Constante `MAX_DIAS_FAIXA = 7` e `cortar_faixa` em `custom/youtube_vtracker.py`: para frente fora do `'I'`, de trás para frente no `'I'`; pedaço `'I'` completo com trecho faltando vai como `limite = true` com `dt_final` = início do pedaço
+  - Feito (04/12): verificação com mocks com 85 checagens OK, incluindo `None` e a constante ausente (faixa inteira).
+- [x] M2. Teste local: medir a perda comparando uma semana já coletada por faixa longa, e percorrer um `'I'` de trás para frente até `'C'`
+  - Feito (04/12), Deworming:
+    - **Perda:** a semana de 01/04 a 08/04/2025 tinha 45 vídeos, vindos da faixa longa 01/04 → 01/06. A busca de 7 dias trouxe 92, e a semana ficou com 93. O trecho de 08/04 a 22/04 passou de 125 para 229. A faixa longa perdia cerca de metade dos vídeos.
+    - **Modo `'I'` de trás para frente** (`inicio_pendente` = 08/04, `ult_data` = 22/04, `topo` = 01/07):
+      - 1ª execução: buscou 15/04 → 22/04 (116 vídeos, sem estouro) e mandou `limite = true` com `dt_final` = 15/04; a Capitu só recuou o `ult_data`.
+      - 2ª execução: buscou 08/04 → 15/04 (120 vídeos) e mandou `limite = false`; o `ult_data` foi para o `topo` (01/07), os campos foram limpos e o termo ficou `'C'`.
+
 ## 2. Primeira execução em produção
 - [ ] 10. Rodar `youtube_to_vtrack` com `termo_ids` de 1 ou 2 termos (ex.: projeto 91: `92060,92076,92089`) e acompanhar a cota no índice `youtube_account_limits`
 - [ ] 11. Aumentar aos poucos com `max_termos`; só então criar o trigger do `youtube_to_vtrack` (hoje ele não tem `triggers.yaml`)

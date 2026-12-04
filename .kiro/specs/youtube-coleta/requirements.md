@@ -120,7 +120,7 @@ Critérios de aceite:
 
 ### 4. Faixa de busca por termo
 1. `fetch_capitu_queries` SHALL repassar `busca_inicio`, `busca_fim` e `status` de cada termo.
-2. Cada termo SHALL ser buscado na faixa devolvida pela Capitu: `publishedAfter = busca_inicio` e `publishedBefore = busca_fim`. Não há janela de tempo (Decisão 1).
+2. Cada termo SHALL ser buscado na faixa devolvida pela Capitu: `publishedAfter = busca_inicio` e `publishedBefore = busca_fim`, limitada a `MAX_DIAS_FAIXA` dias (Decisão 11).
 3. As últimas 4 horas (`get_date_range`) SHALL deixar de ser usadas. `dt_inicio`/`dt_fim` à mão ficam só como override de teste.
 4. O `search.list` SHALL ser chamado com `order='date'`.
 
@@ -199,7 +199,7 @@ Critérios de aceite:
    - nenhuma das buscas longas tinha estourado o limite. A API simplesmente terminou a paginação mais cedo, como a documentação avisa ("pode vir incompleto" com `order=date` e filtro de data).
    - Portanto, "a API terminou as páginas" não garante que a faixa foi lida inteira, e o `limite` não detecta essa perda.
    - A correção da Decisão 10 ajuda indiretamente, porque cada estouro encurta a faixa seguinte. Mas uma faixa longa que vem incompleta sem estourar é marcada como concluída.
-   - A avaliar: limitar o tamanho máximo da faixa (ex.: buscar no máximo N dias por vez) para reduzir a perda.
+   - Tratado pela Decisão 11 (`MAX_DIAS_FAIXA`): a perda fica limitada ao que a API deixar de devolver numa faixa de até 7 dias.
 
 ## Decisões
 1. **Controle por status `'I'`, sem janelas (issue atualizada em 30/11/2026, adotado em 03/12/2026).**
@@ -228,3 +228,9 @@ Critérios de aceite:
     - **`topo`:** até onde a busca que estourou chegou (o `busca_fim` que o Mage manda). Quando a faixa `'I'` termina, `ult_data` pula para ele, e o termo segue para frente sem recoletar o trecho já gravado.
     - Os dois são limpos quando o atraso termina.
     - Registros `'I'` antigos, sem os campos, continuam funcionando como no desenho da issue (fallback para `termo.dtinicio` e `dt_final`).
+11. **Tamanho máximo da faixa: `MAX_DIAS_FAIXA = 7` (decidido em 04/12/2026, Pendência 9).** Constante em `custom/youtube_vtracker.py`, só no Mage; a Capitu não muda.
+    - **Status diferente de `'I'`:** o Mage busca no máximo `busca_inicio → busca_inicio + 7 dias`. Sem estouro, manda `limite = false` com `dt_final` = fim do pedaço, e o termo avança 7 dias por execução.
+    - **Status `'I'`:** o Mage corta de trás para frente, `busca_fim − 7 dias → busca_fim`. Se o pedaço vier completo e ainda faltar trecho até o `inicio_pendente`, manda `limite = true` com `dt_final` = início do pedaço, e a Capitu só recua o `ult_data`. No último pedaço manda `limite = false`, e o termo pula para o `topo`. Cortar pela frente no `'I'` faria a Capitu achar que o atraso terminou e perder o resto do trecho.
+    - Com estouro de 500 dentro do pedaço, vale a regra de sempre: `limite = true` e o vídeo mais antigo gravado.
+    - `MAX_DIAS_FAIXA = None`, ou sem a constante: busca a faixa inteira, como na Decisão 1.
+    - Custo: um termo atrasado anda no máximo 7 dias por execução, e um pedaço sem vídeos também gasta uma busca.
