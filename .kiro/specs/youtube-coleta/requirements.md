@@ -173,7 +173,10 @@ Critérios de aceite:
 - Link "Resultado" do painel para projetos do YouTube (continua só Telegram).
 
 ## Pendências
-1. **Cota da API.** A documentação atual do `search.list` fala em "1 unit in the Search Queries quota bucket" e em "100 calls per day". O `APIKeyRotator` soma `per_page` (50) por busca. Antes de ligar o trigger, é preciso conferir no Google Cloud a cota real de cada chave e ajustar `_increment`/`limit` em `utils/youtube.py`. Com 100 buscas por dia, cada chave cobre uns 10 termos com o limite de 500 (10 páginas cada).
+1. **Cota da API.** A documentação atual do `search.list` fala em "1 unit in the Search Queries quota bucket" e em "100 calls per day".
+   - **Ajustado em 06/12/2026** (revisão do autor, item 2): o `APIKeyRotator` desconta **por chamada**, com ou sem resultado: 100 por `search.list` (`CUSTO_SEARCH`) e 1 por `videos.list` (`CUSTO_VIDEOS`). Antes eram 50 por busca e 1 por vídeo. O log mostra a cota depois de cada chamada, inclusive nas buscas vazias, e o total gasto na execução sai em `cota_gasta`.
+   - Com o `limit` de 9.500, cada chave faz cerca de 95 buscas por dia. Cada termo gasta ao menos 1 busca por execução (1 bloco de 7 dias, Decisão 11), mesmo sem vídeos; com 81 termos, uma execução gasta quase uma chave.
+   - Falta conferir no Google Cloud a cota real de cada chave antes de ligar o trigger. Retentativas de rede (`num_retries`) e chamadas que falham com erro que não é de cota não são contadas.
 2. **Termos represados.** Sem `ult_data`, o início é `termo.dtinicio`, com dois termos começando em 2010. Cada execução coleta até 500 vídeos por termo, recuando no histórico pelo status `'I'`. Para limitar o histórico, ajuste o `dtinicio` do termo no admin (Decisão 7). Os primeiros testes devem usar `termo_ids` e `max_termos`.
 3. **Atraso de indexação do YouTube.** Com `busca_fim = agora`, um vídeo publicado pouco antes da execução e indexado depois pode ficar fora. Se aparecer na prática, a Capitu pode usar `agora - margem` no `busca_fim`.
 4. **Prefixo dos projetos YouTube.**
@@ -228,8 +231,13 @@ Critérios de aceite:
     - Os dois são limpos quando o atraso termina.
     - Registros `'I'` antigos, sem os campos, continuam funcionando como no desenho da issue (fallback para `termo.dtinicio` e `dt_final`).
 11. **Tamanho máximo da faixa: `MAX_DIAS_FAIXA = 7` (decidido em 04/12/2026, Pendência 9).** Constante em `custom/youtube_vtracker.py`, só no Mage; a Capitu não muda.
-    - **Status diferente de `'I'`:** o Mage busca no máximo `busca_inicio → busca_inicio + 7 dias`. Sem estouro, manda `limite = false` com `dt_final` = fim do pedaço, e o termo avança 7 dias por execução.
-    - **Status `'I'`:** o Mage corta de trás para frente, `busca_fim − 7 dias → busca_fim`. Se o pedaço vier completo e ainda faltar trecho até o `inicio_pendente`, manda `limite = true` com `dt_final` = início do pedaço, e a Capitu só recua o `ult_data`. No último pedaço manda `limite = false`, e o termo pula para o `topo`. Cortar pela frente no `'I'` faria a Capitu achar que o atraso terminou e perder o resto do trecho.
-    - Com estouro de 500 dentro do pedaço, vale a regra de sempre: `limite = true` e o vídeo mais antigo gravado.
+    - **Sempre do mais recente para o mais antigo (revisão do autor, 06/12/2026).** Em qualquer status, o bloco é `busca_fim − 7 dias → busca_fim`. Antes, fora do `'I'`, o bloco ia para frente (`busca_inicio → busca_inicio + 7 dias`).
+      - **Faixa de até 7 dias** (termo em dia): busca a faixa inteira. Sem estouro, manda `limite = false` com `dt_final = busca_fim`, como antes.
+      - **Faixa maior, bloco lido inteiro:** ainda falta o trecho mais antigo, então manda `limite = true` com `dt_final` = início do bloco e `busca_fim` = fim da faixa. Fora do `'I'`, a Capitu põe o termo em `'I'`, com `inicio_pendente` = início da faixa e `topo` = `busca_fim`. No `'I'`, ela só recua o `ult_data`. No último bloco, manda `limite = false`, e o termo pula para o `topo`.
+      - **Estouro de 500 dentro do bloco:** vale a regra de sempre, `limite = true` com o vídeo mais antigo gravado.
+      - **Por quê (autor):** a API devolve do mais novo para o mais antigo. Andando para trás, o que já foi coletado vai sempre do ponto de parada até o topo, e o que falta fica num trecho só, o mais antigo. Uma data basta para registrar onde parou, e é o status `'I'` que já existe. A Capitu não muda.
+      - **Consequência:** um termo atrasado mostra primeiro os vídeos mais recentes. Os vídeos publicados enquanto ele está em `'I'` só entram quando o atraso termina, porque o `topo` fica fixo. Exemplo: com 515 dias de atraso (a mediana em produção), são cerca de 74 execuções.
     - `MAX_DIAS_FAIXA = None`, ou sem a constante: busca a faixa inteira, como na Decisão 1.
-    - Custo: um termo atrasado anda no máximo 7 dias por execução, e um pedaço sem vídeos também gasta uma busca.
+    - Custo: um termo atrasado anda no máximo 7 dias por execução, e um bloco sem vídeos também gasta uma busca.
+    - **Um bloco por execução (confirmado em 06/12/2026).** O autor sugeriu percorrer vários blocos por execução até somar 500. Fica um bloco por termo em cada execução.
+    - **Log por bloco (06/12/2026, item 1 do autor):** para cada termo, o log mostra a faixa pendente (dias e quantidade de blocos de 7 dias), o bloco desta execução e a direção, as chamadas com a cota, e o resultado do bloco (vídeos, enviados, `limite`, `dt_final` e `limite` do checkpoint, cota).

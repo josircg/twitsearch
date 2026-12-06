@@ -71,6 +71,23 @@ As tarefas 3, 5, 6, 7 e 9 acima foram feitas com a janela de 7 dias. Esta revis�
       - 1ª execução: buscou 15/04 → 22/04 (116 vídeos, sem estouro) e mandou `limite = true` com `dt_final` = 15/04; a Capitu só recuou o `ult_data`.
       - 2ª execução: buscou 08/04 → 15/04 (120 vídeos) e mandou `limite = false`; o `ult_data` foi para o `topo` (01/07), os campos foram limpos e o termo ficou `'C'`.
 
+## 1.4 Revisão do autor (06/12) — log por bloco e cota por chamada
+- [x] A1. Log de cada bloco de 7 dias: faixa pendente, bloco da execução e direção, chamadas com a cota e resultado do bloco (`descrever_bloco` em `custom/youtube_vtracker.py`)
+- [x] A2. Cota por chamada, com ou sem resultado: `CUSTO_SEARCH = 100` e `CUSTO_VIDEOS = 1` em `utils/youtube.py` (`APIKeyRotator._contar`); `cota_gasta` nos totais (Pendência 1)
+  - Verificação com mocks (06/12): busca vazia desconta 100; termo com 2 páginas gasta 202; troca de chave com o custo real. Script no scratchpad da sessão, fora do repositório.
+- [x] A3. Mantido um bloco por termo em cada execução (Decisão 11); o autor sugeriu vários blocos por execução
+- [x] A5. Blocos sempre do mais recente para o mais antigo, em qualquer status (`cortar_faixa` sem o parâmetro `status`); bloco completo com trecho faltando vai como `limite = true` e `dt_final` = início do bloco também fora do `'I'` (Decisão 11)
+  - Verificação com mocks (06/12): faixa de 61 dias em `'A'` → bloco 25/05 → 01/06, `limite = true`, `dt_final` = 25/05, `busca_fim` = 01/06; faixa de 3 dias → inteira, `limite = false`; `'I'` como antes. A Capitu não muda.
+- [x] A4. Verificação local com a API real: conferir o log, a cota em `youtube_account_limits` e um termo atrasado indo de `'A'` a `'I'` e voltando, com o `topo`, até `'C'`
+  - Feito (06/12), Deworming (92089) reaberto com `ult_data` = 10/06/2025 e `'A'` (21 dias, 3 blocos até o `dtfinal` de 01/07), Capitu local e OpenSearch local:
+    - execução 1: bloco 24/06 → 01/07, 92 vídeos, 2 buscas (202 de cota); `'A'` → `'I'`, `inicio_pendente` = 10/06, `topo` = 01/07, `ult_data` = 24/06;
+    - execução 2: bloco 17/06 → 24/06, 93 vídeos; continua `'I'`, `ult_data` = 17/06; a cota continuou do valor gravado (302 → 404);
+    - execução 3: bloco 10/06 → 17/06, 46 vídeos, 1 busca (101); `ult_data` = `topo` = 01/07, campos limpos, `'C'`;
+    - estouro com `max_por_termo=50` (reaberto em 10/06): bloco 24/06 → 01/07, `limite = true` com `dt_final` = 26/06 16:19 (vídeo mais antigo gravado), `'I'` com `topo` = 01/07. Depois, o termo foi devolvido a `'C'` à mão.
+  - O bloco foi rodado direto no container (`docker exec ... python`, com `MAGE_REPO_PATH=/workspace/default_repo`), sem trigger.
+  - Repetido pelo próprio Mage (06/12), com os logs na interface: trigger `@once` "Teste revisao autor - Deworming" (renomeado com 2 e 3 a cada execução, com reinício do container) e as mesmas três execuções: `'A'` → `'I'` (24/06) → `'I'` (17/06) → `'C'` (01/07), com 202, 202 e 101 de cota.
+  - Para rodar de novo, o trigger `@once` precisa de um nome novo e de um reinício do Mage: o Mage só lê o `triggers.yaml` ao subir, e um `@once` com nome já usado não roda de novo. O trigger de teste sai do `triggers.yaml` antes do commit.
+
 ## 2. Primeira execução em produção
 - [ ] 10. Rodar `youtube_to_vtrack` com `termo_ids` de 1 ou 2 termos (ex.: projeto 91: `92060,92076,92089`) e acompanhar a cota no índice `youtube_account_limits`
 - [ ] 11. Aumentar aos poucos com `max_termos`; só então criar o trigger do `youtube_to_vtrack` (hoje ele não tem `triggers.yaml`)
