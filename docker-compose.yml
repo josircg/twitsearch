@@ -45,6 +45,10 @@ services:
       - "${WEB_PORT:-8080}:80"
     environment:
       HOME: /home/webapp
+      WEB_PORT: ${WEB_PORT:-8080}
+      # link "Resultado" para o Gestão (ex.: GESTAO_URL=http://localhost e a PROJETO_HASH_KEY do Gestão)
+      GESTAO_URL: ${GESTAO_URL:-}
+      PROJETO_HASH_KEY: ${PROJETO_HASH_KEY:-}
       # credenciais do git pull: defina no shell ou em um .env
       GIT_USER: ${GIT_USER:-}
       GIT_TOKEN: ${GIT_TOKEN:-}
