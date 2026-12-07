@@ -39,27 +39,33 @@ class BotaoGestaoTests(TestCase):
         self.assertContains(resposta, '>Gestão</a>')
         self.assertContains(resposta, 'target="_blank"')
 
-    def test_projeto_telegram_tem_o_botao(self):
-        projeto = self.projeto()
+    def test_projeto_telegram_com_prefixo_tem_o_botao(self):
+        projeto = self.projeto(prefix='telegram')
         self.assertBotao(self.formulario(projeto), projeto)
 
-    def test_projeto_com_prefixo_leva_o_idx(self):
+    def test_projeto_com_prefixo_leva_o_idx_sem_ds(self):
         projeto = self.projeto(prefix='capitu')
         resposta = self.formulario(projeto)
         self.assertBotao(resposta, projeto)
         self.assertContains(resposta, 'idx=capitu')
+        self.assertNotContains(resposta, 'ds=telegram')
 
-    def test_projeto_sem_telegram_nao_tem_o_botao(self):
-        resposta = self.formulario(self.projeto(self.youtube))
-        self.assertNotContains(resposta, '>Gestão</a>')
+    def test_projeto_de_outra_rede_com_prefixo_tem_o_botao(self):
+        projeto = self.projeto(self.youtube, prefix='youtube')
+        self.assertBotao(self.formulario(projeto), projeto)
+
+    def test_projeto_sem_prefixo_nao_tem_o_botao(self):
+        for redes in ((self.telegram,), (self.youtube,)):
+            with self.subTest(redes=redes):
+                self.assertNotContains(self.formulario(self.projeto(*redes)), '>Gestão</a>')
 
     @override_settings(GESTAO_URL='')
     def test_sem_gestao_url_nao_tem_o_botao(self):
-        self.assertNotContains(self.formulario(self.projeto()), '>Gestão</a>')
+        self.assertNotContains(self.formulario(self.projeto(prefix='capitu')), '>Gestão</a>')
 
     @override_settings(PROJETO_HASH_KEY='')
     def test_sem_chave_nao_tem_o_botao(self):
-        self.assertNotContains(self.formulario(self.projeto()), '>Gestão</a>')
+        self.assertNotContains(self.formulario(self.projeto(prefix='capitu')), '>Gestão</a>')
 
     def staff(self, username, *grupos):
         usuario = User.objects.create_user(username, password=SENHA_USUARIO, is_staff=True)
@@ -70,13 +76,13 @@ class BotaoGestaoTests(TestCase):
 
     def test_staff_fora_do_grupo_ve_o_botao(self):
         # formulário só de leitura (projeto_readonly): antes dava KeyError 'objetivo' no get_form
-        projeto = self.projeto()
+        projeto = self.projeto(prefix='capitu')
         self.client.force_login(self.staff('equipe'))
         self.assertBotao(self.formulario(projeto), projeto)
 
     def test_staff_do_grupo_ve_o_botao(self):
         grupo = Group.objects.create(name='Equipe')
-        projeto = self.projeto()
+        projeto = self.projeto(prefix='capitu')
         projeto.grupo = grupo
         projeto.save(update_fields=['grupo'])
         self.client.force_login(self.staff('equipe2', grupo))

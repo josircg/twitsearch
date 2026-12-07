@@ -16,6 +16,7 @@ Critérios de aceite:
 1. O formulário de alteração do monitoramento SHALL exibir um `PowerButton` "Gestão", no mesmo estilo dos outros botões do topo, como o "Adicionar termo".
 2. O botão SHALL apontar para `Projeto.url_resultado` e abrir em nova aba (`target="_blank"`, `rel="noopener"`).
 3. O botão SHALL aparecer só WHEN `url_resultado` existe. A regra é a mesma da coluna "Resultado": projeto com a rede Telegram, com `GESTAO_URL` e `PROJETO_HASH_KEY` configurados. Senão, o botão não aparece.
+   > **Alterado pela spec `resultado-por-indice`:** a regra passa a ser projeto de qualquer rede com prefixo válido.
 4. O botão SHALL NOT depender de permissão além do acesso ao próprio monitoramento no admin: todo usuário que abre o formulário o vê, sem checar dono ou grupo.
 5. A tela de inclusão (`/add/`) SHALL NOT exibir o botão, porque o projeto ainda não existe.
 6. O formulário SHALL abrir também no modo só de leitura (usuário staff fora do grupo do projeto, `projeto_readonly`). Antes, o `get_form` dava `KeyError: 'objetivo'` (erro 500) nesse caso, porque o campo não está no formulário só de leitura; sem a correção, esses usuários não chegariam ao botão.

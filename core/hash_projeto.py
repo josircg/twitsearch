@@ -8,6 +8,11 @@ from django.conf import settings
 REGEX_INDICE = re.compile(r'[a-z][a-z0-9-]{0,19}')
 
 
+# slug do DataSource padrão do Gestão ('*'): a conexão usada pelo link só com idx. Entra no hash
+# ("projeto:{id}:*:{idx}"), não na URL; o Gestão valida com a mesma constante (utils/hash_projeto.py)
+DS_PADRAO = '*'
+
+
 def indice_valido(indice):
     return bool(indice) and REGEX_INDICE.fullmatch(indice) is not None
 

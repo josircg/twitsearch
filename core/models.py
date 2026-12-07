@@ -9,8 +9,8 @@ from django.urls import reverse
 from django.utils.safestring import mark_safe
 
 from core import clean_pontuation, stopwords, log_message
-from core.hash_projeto import indice_valido, token_projeto
-from telegram.models import Lista, DS_TELEGRAM
+from core.hash_projeto import DS_PADRAO, indice_valido, token_projeto
+from telegram.models import Lista
 
 PROC_IMPORTACAO = 'I'   # Importação via busca regular
 PROC_PREMIUM = 'A'      # Importação Premium/Básica (antiga Academic)
@@ -114,19 +114,14 @@ class Projeto(models.Model):
 
     @property
     def url_resultado(self):
-        # só projetos Telegram (redes vêm do prefetch no painel e no admin). O ds é sempre DS_TELEGRAM
-        # (escolhe o DataSource/conexão no Gestão); o índice lido é o do prefixo, quando ele é válido
+        # modo idx do Gestão: conexão do DataSource padrão ('*') e índice '{prefix}-*'. Vale para
+        # qualquer rede; sem prefixo válido não há link. O link nunca leva ds
         gestao_url = getattr(settings, 'GESTAO_URL', '')
         if not (gestao_url and getattr(settings, 'PROJETO_HASH_KEY', '')):
             return None
-        if not any(rede.nome.lower() == 'telegram' for rede in self.redes.all()):
+        if not indice_valido(self.prefix):
             return None
-        if indice_valido(self.prefix):
-            params = urlencode({'hash': token_projeto(self.pk, DS_TELEGRAM, self.prefix),
-                                'ds': DS_TELEGRAM, 'idx': self.prefix})
-        else:
-            # sem prefixo (ou prefixo antigo fora da regra): o Gestão usa o índice do DataSource
-            params = urlencode({'hash': token_projeto(self.pk, DS_TELEGRAM), 'ds': DS_TELEGRAM})
+        params = urlencode({'hash': token_projeto(self.pk, DS_PADRAO, self.prefix), 'idx': self.prefix})
         return f'{gestao_url.rstrip("/")}/dashboard?{params}'
 
     @property

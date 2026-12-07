@@ -38,7 +38,9 @@ EMAIL_USE_TLS = True
 DEFAULT_FROM_EMAIL = ''
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
-# Link "Resultado" do painel (abre o dashboard do projeto no Gestão Minerva).
+# Link "Resultado" do painel e botão "Gestão" (abrem o dashboard do projeto no Gestão Minerva).
+# Só para projetos com prefixo válido: ?hash=…&idx=<prefixo>. O ambiente de GESTAO_URL precisa do
+# DataSource '*' (no Gestão: python manage.py datasource_padrao --de telegram).
 # PROJETO_HASH_KEY deve ser igual à do Gestão; para gerar: python -c "import secrets; print(secrets.token_urlsafe())"
 # GESTAO_URL = 'https://gestao.exemplo.br'
 # PROJETO_HASH_KEY = 'xxxxx'
