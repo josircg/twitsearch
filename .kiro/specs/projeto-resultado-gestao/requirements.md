@@ -35,6 +35,8 @@ Critérios de aceite:
 4. O token SHALL ser determinístico: o mesmo projeto gera sempre o mesmo token enquanto a chave não mudar.
 
 ### 2. Link "Resultado"
+> **Alterado pela spec `resultado-por-indice`:** o link é `{GESTAO_URL}/dashboard?hash={token}&idx={prefix}`, sem `ds`, para projetos de qualquer rede com prefixo válido. Sem prefixo válido, `url_resultado` é `None`.
+
 Critérios de aceite:
 1. `Projeto.url_resultado` SHALL retornar `{GESTAO_URL}/dashboard?hash={token}&ds=telegram`, com os parâmetros codificados (`urlencode`).
 2. `url_resultado` SHALL retornar `None` WHEN `GESTAO_URL` ou `PROJETO_HASH_KEY` estiver vazio, ou WHEN o projeto não tiver a rede Telegram.
@@ -44,6 +46,8 @@ Critérios de aceite:
 6. (Opcional) O admin de `Projeto` SHALL exibir o mesmo link em `list_display`, para a equipe interna.
 
 ### 3. Dataset fixo `telegram`, sem usar o prefixo
+> **Alterado pela spec `resultado-por-indice`:** `DS_TELEGRAM` foi removida. O link não leva `ds`: o Gestão usa a conexão do `DataSource` `*`, e o hash é de `"projeto:{id}:*:{prefix}"`.
+
 **User story:** Como sistema, quero que o link "Resultado" abra sempre o dataset do Telegram, sem depender de um campo que é preenchido à mão.
 
 Critérios de aceite:

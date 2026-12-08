@@ -3,13 +3,19 @@ twitsearch/local.py do ambiente Docker de teste do deploy (montado por volume no
 Conecta no MySQL do docker compose (serviço mysql) e só sobrescreve o necessário para simular produção.
 DEBUG=False para que o deploy realmente reinicie o serviço no supervisor.
 """
+import os
+
 from twitsearch.settings import *  # noqa: F401,F403
 
 DEBUG = False
 DEBUG_TOOLBAR = False
 SECRET_KEY = 'docker-test-only'
 ALLOWED_HOSTS = ['*']
-CSRF_TRUSTED_ORIGINS = ['http://localhost:8080', 'http://127.0.0.1:8080']
+WEB_PORT = os.environ.get('WEB_PORT') or '8080'
+CSRF_TRUSTED_ORIGINS = [f'http://localhost:{WEB_PORT}', f'http://127.0.0.1:{WEB_PORT}']
+# link "Resultado"/botão "Gestão": defina no .env (a chave é a mesma do Gestão)
+GESTAO_URL = os.environ.get('GESTAO_URL', '')
+PROJETO_HASH_KEY = os.environ.get('PROJETO_HASH_KEY', '')
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',

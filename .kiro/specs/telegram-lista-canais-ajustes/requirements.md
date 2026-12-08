@@ -57,6 +57,8 @@ Critérios de aceite:
 > Interpretação: o pedido fala do grid ("ao clicar no título do canal"). A troca do ícone no cabeçalho e nas mensagens da página do canal é para manter um único símbolo para "abrir no Telegram" em todo o produto.
 
 ### 3. Link "Resultado" com o índice do projeto
+> **Alterado pela spec `resultado-por-indice`:** os critérios 1 a 3 foram substituídos. O link é só `?hash=…&idx={prefix}` (sem `ds`), com hash de `"projeto:{id}:*:{prefix}"`. Sem prefixo válido, não há link. O Gestão responde 403 ao modo combinado `ds`+`idx` (critérios 7 a 10).
+
 **User story:** Como admin, quero trocar o índice em que um projeto grava (`prefix`) e continuar vendo o resultado dele no Gestão pelo link "Ver resultado".
 
 Este requisito revoga os critérios 3.2 de `projeto-resultado-gestao` ("O link SHALL NOT usar `Projeto.prefix`") e 1.1 da mesma spec (fórmula do hash), nos termos abaixo. O `ds` continua fixo em `telegram` (`DS_TELEGRAM`): ele escolhe a conexão (o `DataSource`), e o índice passa a vir do projeto.

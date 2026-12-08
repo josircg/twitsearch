@@ -17,10 +17,11 @@ from django.urls import reverse
 from django.utils import timezone as dj_timezone
 from django.utils.html import escape
 
+from core.hash_projeto import hash_projeto
 from core.models import Projeto, Rede, Termo, TermoStatus
 from telegram.datalake import PaginaMensagens, busca_mensagens, formata_mensagem, paginas_visiveis, periodo_canal
 from telegram.forms import FiltroMensagensForm, listas_visiveis
-from telegram.models import Canal, Lista, DS_TELEGRAM, PREFIXO_TELEGRAM
+from telegram.models import Canal, Lista, PREFIXO_TELEGRAM
 from telegram.templatetags.telegram_tags import destaca, milhar
 from twitsearch.test_credentials import CHAVE_HASH, SENHA_USUARIO
 
@@ -88,7 +89,9 @@ class TelegramProjectTests(TestCase):
         html = self.client.get('/painel/').content.decode()
         self.assertIn('<th scope="col">Resultado</th>', html)
         self.assertIn(f'href="{escape(projeto.url_resultado)}" target="_blank" rel="noopener">Ver resultado</a>', html)
-        self.assertTrue(projeto.url_resultado.endswith(f'&ds={DS_TELEGRAM}&idx={PREFIXO_TELEGRAM}'))
+        self.assertTrue(projeto.url_resultado.endswith(f'?hash={projeto.pk}-{hash_projeto(projeto.pk, "*", PREFIXO_TELEGRAM)}'
+                                                       f'&idx={PREFIXO_TELEGRAM}'))
+        self.assertNotIn('ds=', projeto.url_resultado)
 
     def test_data_final_anterior_rejeitada(self):
         resposta = self.client.post(reverse('telegram_project'), self.dados(dt_final='2024-12-31'))
@@ -489,7 +492,7 @@ class EditarProjetoTests(TestCase):
 
     @override_settings(**RESULTADO)
     def test_painel_coluna_com_link_e_traco(self):
-        # o link depende da rede Telegram; um prefixo válido vai no idx (issue #40)
+        # o link depende só do prefixo válido, em qualquer rede (spec resultado-por-indice)
         self.projeto.prefix = 'vtrack-telegram-test'
         self.projeto.save(update_fields=['prefix'])
         twitter_sem = self.cria_projeto(rede=self.twitter, nome='Twitter sem')
@@ -504,16 +507,26 @@ class EditarProjetoTests(TestCase):
         link = (f'<a class="pn-resultado" href="{escape(self.projeto.url_resultado)}" '
                 f'target="_blank" rel="noopener">Ver resultado</a>')
         self.assertIn(link, html)
-        self.assertTrue(self.projeto.url_resultado.endswith(f'&ds={DS_TELEGRAM}&idx=vtrack-telegram-test'))
+        self.assertTrue(self.projeto.url_resultado.endswith('&idx=vtrack-telegram-test'))
+        self.assertNotIn('ds=', self.projeto.url_resultado)
         self.assertIsNone(twitter_sem.url_resultado)
-        self.assertIsNone(twitter_com.url_resultado)
-        self.assertEqual(html.count('Ver resultado'), 1)
-        self.assertEqual(html.count('<td>—</td>'), 2)
+        self.assertTrue(twitter_com.url_resultado.endswith('&idx=twitter'))
+        self.assertIn(f'href="{escape(twitter_com.url_resultado)}"', html)
+        self.assertEqual(html.count('Ver resultado'), 2)
+        self.assertEqual(html.count('<td>—</td>'), 1)
+
+    @override_settings(**RESULTADO)
+    def test_painel_projeto_telegram_sem_prefixo_mostra_traco(self):
+        self.assertEqual(self.projeto.prefix, '')
+        html = self.client.get('/painel/').content.decode()
+        self.assertNotIn('Ver resultado', html)
+        self.assertEqual(html.count('<td>—</td>'), 1)
 
     @override_settings(**RESULTADO)
     def test_painel_com_resultado_sem_n_mais_um(self):
         for i in range(5):
             self.cria_projeto(nome=f'P{i}')
+        Projeto.objects.update(prefix='capitu')  # todas as linhas com link
         with self.assertNumQueries(4):  # sessão, usuário, projetos, redes
             self.client.get('/painel/')
 
